@@ -26,3 +26,17 @@ class TePurchaseTransferUpsertPayload(BaseModel):
 
 class TePurchaseTransferUpsertResponse(BaseModel):
     ok: bool = True
+
+
+class TePurchaseTransferDeletePayload(BaseModel):
+    year: int
+    purchase: str
+    bid_no: str = Field(alias="bid_no")
+    result_type: str = Field(alias="result_type")
+    transfer: str
+
+    model_config = {"populate_by_name": True}
+
+
+class TePurchaseTransferDeleteResponse(BaseModel):
+    ok: bool = True

@@ -35,3 +35,28 @@ class TePurchaseTeaUpsertPayload(BaseModel):
 
 class TePurchaseTeaUpsertResponse(BaseModel):
     ok: bool = True
+
+
+class TePurchaseTeaDeletePayload(BaseModel):
+    year: int
+    purchase: str
+    bid_no: str = Field(alias="bid_no")
+
+    model_config = {"populate_by_name": True}
+
+
+class TePurchaseTeaDeleteResponse(BaseModel):
+    ok: bool = True
+
+
+class TePurchaseTeaMaterialRegistPayload(BaseModel):
+    year: int
+    purchase: str
+    bid_no: str = Field(alias="bid_no")
+
+    model_config = {"populate_by_name": True}
+
+
+class TePurchaseTeaMaterialRegistResponse(BaseModel):
+    ok: bool = True
+    material_no: int

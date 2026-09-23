@@ -4,13 +4,21 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db.deps import get_session
 from app.entities.te_purchase_tea.model import TePurchaseTea
 from app.entities.te_purchase_tea.repository import TePurchaseTeaRepository
-from app.schemas.te_purchase_tea import TePurchaseTeaUpsertPayload, TePurchaseTeaUpsertResponse
+from app.schemas.te_purchase_tea import (
+    TePurchaseTeaDeletePayload,
+    TePurchaseTeaDeleteResponse,
+    TePurchaseTeaMaterialRegistPayload,
+    TePurchaseTeaMaterialRegistResponse,
+    TePurchaseTeaUpsertPayload,
+    TePurchaseTeaUpsertResponse,
+)
+from app.services.purchase_tea_material_regist_service import material_regist
 
 router = APIRouter(tags=["te_purchase_tea"])
 
@@ -79,3 +87,28 @@ def upsert_te_purchase_tea(
         _apply_upsert_payload(existing, payload)
         TePurchaseTeaRepository.update(session, existing)
     return TePurchaseTeaUpsertResponse(ok=True)
+
+
+@router.post("/te_purchase_tea/delete", response_model=TePurchaseTeaDeleteResponse)
+def delete_te_purchase_tea(
+    payload: TePurchaseTeaDeletePayload,
+    session: Session = Depends(get_session),
+) -> TePurchaseTeaDeleteResponse:
+    deleted = TePurchaseTeaRepository.delete_by_pk(session, payload.year, payload.purchase, payload.bid_no)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="未登録の仕入実績です")
+    return TePurchaseTeaDeleteResponse(ok=True)
+
+
+@router.post("/te_purchase_tea/material_regist", response_model=TePurchaseTeaMaterialRegistResponse)
+def material_regist_te_purchase_tea(
+    payload: TePurchaseTeaMaterialRegistPayload,
+    session: Session = Depends(get_session),
+) -> TePurchaseTeaMaterialRegistResponse:
+    material_no = material_regist(
+        session,
+        year=payload.year,
+        purchase=payload.purchase,
+        bid_no=payload.bid_no,
+    )
+    return TePurchaseTeaMaterialRegistResponse(ok=True, material_no=material_no)

@@ -4,13 +4,18 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db.deps import get_session
 from app.entities.te_purchase_transfer.model import TePurchaseTransfer
 from app.entities.te_purchase_transfer.repository import TePurchaseTransferRepository
-from app.schemas.te_purchase_transfer import TePurchaseTransferUpsertPayload, TePurchaseTransferUpsertResponse
+from app.schemas.te_purchase_transfer import (
+    TePurchaseTransferDeletePayload,
+    TePurchaseTransferDeleteResponse,
+    TePurchaseTransferUpsertPayload,
+    TePurchaseTransferUpsertResponse,
+)
 
 router = APIRouter(tags=["te_purchase_transfer"])
 
@@ -78,3 +83,21 @@ def upsert_te_purchase_transfer(
         _apply_upsert_payload(existing, payload)
         TePurchaseTransferRepository.update(session, existing)
     return TePurchaseTransferUpsertResponse(ok=True)
+
+
+@router.post("/te_purchase_transfer/delete", response_model=TePurchaseTransferDeleteResponse)
+def delete_te_purchase_transfer(
+    payload: TePurchaseTransferDeletePayload,
+    session: Session = Depends(get_session),
+) -> TePurchaseTransferDeleteResponse:
+    deleted = TePurchaseTransferRepository.delete_by_pk(
+        session,
+        payload.year,
+        payload.purchase,
+        payload.bid_no,
+        payload.result_type,
+        payload.transfer,
+    )
+    if not deleted:
+        raise HTTPException(status_code=404, detail="未登録の仕入振分実績です")
+    return TePurchaseTransferDeleteResponse(ok=True)
