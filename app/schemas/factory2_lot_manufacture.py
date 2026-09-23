@@ -15,6 +15,7 @@ class Factory2LotBaseFieldsPayload(BaseModel):
     make_year: str = ""
     count: str = ""
     use_name: str = ""
+    use_no: int | None = None
 
 
 class Factory2LotCategoryFieldsPayload(BaseModel):
@@ -75,7 +76,20 @@ class Factory2LotDeleteRequest(BaseModel):
     lot_no: int
 
 
+class Factory2LotConfirmStockRequest(BaseModel):
+    lot_no: int
+
+
 class Factory2LotMutationResponse(BaseModel):
     ok: bool = True
     lot_no: int
     product_no: int | None = None
+    grade_no: int | None = None
+    lot_status: str | None = None
+
+
+class Factory2LotConfirmStockResponse(BaseModel):
+    ok: bool = True
+    lot_no: int
+    lot_status: str = "3"
+    process_type: str | None = None

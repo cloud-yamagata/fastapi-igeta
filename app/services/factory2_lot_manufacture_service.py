@@ -11,7 +11,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from app.entities.blend_no.model import BlendNo
@@ -23,6 +23,7 @@ from app.entities.te_lot_categorys_common.model import TeLotCategorysCommon
 from app.entities.te_lot_part.model import TeLotPart
 from app.entities.te_lot_use_item.model import TeLotUseItem
 from app.schemas.factory2_lot_manufacture import (
+    Factory2LotBaseFieldsPayload,
     Factory2LotCategoryFieldsPayload,
     Factory2LotCreateRequest,
     Factory2LotDeleteRequest,
@@ -36,7 +37,10 @@ PROCESS_TYPE_PRODUCT_NO_TABLE: dict[str, type] = {
     "05": BlendNo,
 }
 
-DEFAULT_LOT_STATUS_ACTIVE = "1"
+LOT_STATUS_ACTIVE = "1"
+LOT_STATUS_COMPLETE = "2"
+LOT_STATUS_CONFIRMED = "3"
+GRADE_PROCESS_TYPES = frozenset({"02", "05"})
 
 
 def _parse_work_date(text: str) -> date:
@@ -170,14 +174,46 @@ def _upsert_child_use_item(
     )
 
 
-def create_factory2_lot(session: Session, payload: Factory2LotCreateRequest) -> tuple[int, int]:
+def _product_quantity(bf: Factory2LotBaseFieldsPayload) -> Decimal:
+    """WPF product_quantity = unit_weight*unit_number + fraction_weight*fraction_number"""
+    uw = Decimal(str(bf.unit_weight or 0))
+    un = Decimal(str(bf.unit_number or 0))
+    fw = Decimal(str(bf.fraction_weight or 0))
+    fn = Decimal(str(bf.fraction_number or 0))
+    return uw * un + fw * fn
+
+
+def _lot_status_from_quantity(quantity: Decimal) -> str:
+    """数量 > 0 なら完了(2)、否则仕掛(1)。WPF Regist/Update 相当。"""
+    return LOT_STATUS_COMPLETE if quantity > 0 else LOT_STATUS_ACTIVE
+
+
+def _should_allocate_grade(process_type: str, organic: str) -> bool:
+    return process_type in GRADE_PROCESS_TYPES and organic == "A"
+
+
+def _insert_grade(session: Session, lot_no: int) -> int:
+    """格付NO採番（WPF: insert into te_grade (lot_no) values(:lot_no)）。"""
+    row = session.execute(
+        text("insert into te_grade (lot_no) values (:lot_no) returning grade_no"),
+        {"lot_no": lot_no},
+    ).one()
+    grade_no = int(row[0])
+    if grade_no <= 0:
+        raise HTTPException(status_code=500, detail="Failed to allocate grade_no from DB sequence")
+    return grade_no
+
+
+def create_factory2_lot(session: Session, payload: Factory2LotCreateRequest) -> tuple[int, int, int | None]:
     process_type = _normalize_process_type(payload.process_type)
     if process_type not in PROCESS_TYPE_PRODUCT_NO_TABLE:
         raise HTTPException(status_code=400, detail=f"Unsupported process_type: {payload.process_type}")
 
     bf = payload.base_fields
     organic = (payload.organic_class or "C").strip().upper()[:1] or "C"
+    lot_status = _lot_status_from_quantity(_product_quantity(bf))
     now = datetime.now()
+    grade_no: int | None = None
 
     try:
         product_no = _insert_product_no(session, process_type)
@@ -185,7 +221,7 @@ def create_factory2_lot(session: Session, payload: Factory2LotCreateRequest) -> 
         base = TeLotBase(
             process_type=process_type,
             product_no=product_no,
-            lot_status=DEFAULT_LOT_STATUS_ACTIVE,
+            lot_status=lot_status,
             lot_name=bf.lot_name,
             work_date=_parse_work_date(bf.work_date),
             organic_class=organic,
@@ -207,7 +243,7 @@ def create_factory2_lot(session: Session, payload: Factory2LotCreateRequest) -> 
         session.add(
             TeLotUseItem(
                 lot_no=lot_no,
-                use_no=product_no,
+                use_no=int(bf.use_no) if bf.use_no is not None else product_no,
                 use_name=bf.use_name or None,
                 make_year=bf.make_year or None,
                 count=bf.count or None,
@@ -237,8 +273,11 @@ def create_factory2_lot(session: Session, payload: Factory2LotCreateRequest) -> 
 
         _insert_category(session, lot_no, payload.category_fields, now=now)
 
+        if _should_allocate_grade(process_type, organic):
+            grade_no = _insert_grade(session, lot_no)
+
         session.commit()
-        return lot_no, product_no
+        return lot_no, product_no, grade_no
     except HTTPException:
         session.rollback()
         raise
@@ -252,6 +291,10 @@ def update_factory2_lot(session: Session, payload: Factory2LotUpdateRequest) -> 
     base = session.get(TeLotBase, lot_no)
     if base is None:
         raise HTTPException(status_code=404, detail="Lot not found")
+
+    current_status = (base.lot_status or "").strip()
+    if current_status == LOT_STATUS_CONFIRMED:
+        raise HTTPException(status_code=400, detail="Confirmed lot cannot be updated")
 
     bf = payload.base_fields
     cf = payload.category_fields
@@ -267,6 +310,7 @@ def update_factory2_lot(session: Session, payload: Factory2LotUpdateRequest) -> 
         base.fraction_weight = Decimal(str(bf.fraction_weight)) if bf.fraction_weight is not None else None
         base.fraction_number = int(bf.fraction_number) if bf.fraction_number is not None else None
         base.remarks = bf.remarks
+        base.lot_status = _lot_status_from_quantity(_product_quantity(bf))
         base.update_time = now
 
         category = session.get(TeLotCategorysCommon, lot_no)
@@ -281,7 +325,7 @@ def update_factory2_lot(session: Session, payload: Factory2LotUpdateRequest) -> 
         session.execute(delete(TeLotPart).where(TeLotPart.lot_no == lot_no))
         _delete_use_items_for_lot_nos(session, use_delete_lot_nos)
 
-        parent_use_no = _resolve_use_no(session, lot_no)
+        parent_use_no = int(bf.use_no) if bf.use_no is not None else _resolve_use_no(session, lot_no)
         session.add(
             TeLotUseItem(
                 lot_no=lot_no,
