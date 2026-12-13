@@ -69,6 +69,7 @@ from app.routers import tr_purchase  # 仕入先
 # from app.routers import tr_report  # レポート管理マスタ
 # from app.routers import tr_report_item  # レポート項目マスタ
 from app.routers import tr_resale  # 転売先
+from app.routers import tr_sales_link_name  # 販売商品名対照表
 from app.routers import tr_sales_plan_item  # 販売計画商品マスタ
 from app.routers import tr_store  # 倉庫
 from app.routers import tr_supplier  # 委託先
@@ -203,6 +204,7 @@ app.include_router(tr_purchase.router)  # 仕入先
 # app.include_router(tr_report.router)  # レポート管理マスタ
 # app.include_router(tr_report_item.router)  # レポート項目マスタ
 app.include_router(tr_resale.router)  # 転売先
+app.include_router(tr_sales_link_name.router)  # 販売商品名対照表
 app.include_router(tr_sales_plan_item.router)  # 販売計画商品マスタ
 app.include_router(tr_store.router)  # 倉庫
 app.include_router(tr_supplier.router)  # 委託先

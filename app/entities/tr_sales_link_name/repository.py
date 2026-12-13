@@ -14,6 +14,33 @@ class TrSalesLinkNameRepository:
         return list(session.scalars(stmt).all())
 
     @staticmethod
+    def get_by_pk(session: Session, sales_item_name: str) -> TrSalesLinkName | None:
+        return session.get(TrSalesLinkName, sales_item_name)
+
+    @staticmethod
+    def create(session: Session, row: TrSalesLinkName) -> TrSalesLinkName:
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        return row
+
+    @staticmethod
+    def update(session: Session, row: TrSalesLinkName) -> TrSalesLinkName:
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        return row
+
+    @staticmethod
+    def delete_by_pk(session: Session, sales_item_name: str) -> bool:
+        row = session.get(TrSalesLinkName, sales_item_name)
+        if row is None:
+            return False
+        session.delete(row)
+        session.commit()
+        return True
+
+    @staticmethod
     def build_exact_lookup(session: Session) -> dict[str, int]:
         exact: dict[str, int] = {}
         for row in TrSalesLinkNameRepository.list_all(session):
