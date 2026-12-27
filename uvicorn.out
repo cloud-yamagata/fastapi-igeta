@@ -1,0 +1,9 @@
+2026-12-27 12:00:56.017 INFO app.main rid=- CORS: mode=wildcard (set CORS_MODE=strict for explicit origins + credentials)
+2026-12-27 12:00:56.026 INFO app.main rid=- Excel templates mounted at /excel-templates -> D:\git\fastapi-igeta\Excelレポート雛形
+2026-12-27 12:00:56.186 INFO uvicorn.error rid=- Started server process [17648]
+2026-12-27 12:00:56.187 INFO uvicorn.error rid=- Waiting for application startup.
+2026-12-27 12:00:56.197 INFO app.main rid=- startup
+2026-12-27 12:00:56.198 INFO uvicorn.error rid=- Application startup complete.
+2026-12-27 12:00:56.199 INFO uvicorn.error rid=- Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+2026-12-27 12:00:57.785 INFO app.request rid=- request_completed method=GET path=/te_store_inventory/by_item/2322 query=store_no=2&status=0 status=200 client=192.168.10.175 ua=okhttp/4.12.0 duration_ms=544.35 body=-
+2026-12-27 12:00:57.785 INFO uvicorn.access rid=- 192.168.10.175:37146 - "GET /te_store_inventory/by_item/2322?store_no=2&status=0 HTTP/1.1" 200

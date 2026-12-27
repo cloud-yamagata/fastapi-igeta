@@ -392,7 +392,16 @@ def resolve_tsv_path(explicit: Path | None) -> Path:
 def run_codegen(tsv: Path | None = None) -> tuple[int, OrderedDict[str, dict]]:
     path = resolve_tsv_path(tsv)
     tables = parse_tsv(path)
-    handcrafted = {"te_material", "tr_item", "tr_constant", "te_monthly_plan"}
+    # 手書きのため生成対象から除外するテーブル。
+    # te_store_inventory … Android アプリ用に製造NO 検索（GET /te_store_inventory/{product_no}）を
+    #   手書きしている。ここから外すと雛形（一覧 GET のみ）で上書きされ、検索 API が消える。
+    handcrafted = {
+        "te_material",
+        "tr_item",
+        "tr_constant",
+        "te_monthly_plan",
+        "te_store_inventory",
+    }
     n = write_generated(tables, skip=handcrafted)
     write_entities_init(tables)
     print(f"Wrote {n} generated entity sets; preserved handcrafted {sorted(handcrafted)}")

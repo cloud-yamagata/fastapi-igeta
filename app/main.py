@@ -31,6 +31,7 @@ from app.routers import vi_factory2_stock  # 第二工場ロット在庫（ビ�
 from app.routers import vi_factory3_stoc  # 第3工場仕上茶在庫（ビュー）
 from app.routers import te_factory3_result  # 第3工場作業実績
 from app.routers import te_factory3_stock  # 第3工場受入実績
+from app.routers import te_store_inventory  # 倉庫在庫情報（Android アプリの製造NO 検索）
 from app.routers import te_grade  # ロット格付NO対象表
 from app.routers import te_lot  # ロット情報
 from app.routers import te_lot_base  # ロット基本情報
@@ -166,6 +167,7 @@ app.include_router(vi_factory2_stock.router)  # 第二工場ロット在庫（�
 app.include_router(vi_factory3_stoc.router)  # 第3工場仕上茶在庫（ビュー）
 app.include_router(te_factory3_result.router)  # 第3工場作業実績
 app.include_router(te_factory3_stock.router)  # 第3工場受入実績
+app.include_router(te_store_inventory.router)  # 倉庫在庫情報（Android アプリの製造NO 検索）
 app.include_router(te_grade.router)  # ロット格付NO対象表
 app.include_router(te_lot.router)  # ロット情報
 app.include_router(te_lot_base.router)  # ロット基本情報

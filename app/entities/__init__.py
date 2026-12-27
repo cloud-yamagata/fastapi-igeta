@@ -37,6 +37,7 @@ from app.entities.te_package_categorys_new.model import TePackageCategorysNew
 from app.entities.te_purchase_receive.model import TePurchaseReceive
 from app.entities.te_purchase_tea.model import TePurchaseTea
 from app.entities.te_purchase_transfer.model import TePurchaseTransfer
+from app.entities.te_store_inventory.model import TeStoreInventory
 from app.entities.te_store_transfer.model import TeStoreTransfer
 from app.entities.te_store_transfer_fa2.model import TeStoreTransferFa2
 from app.entities.tr_constant.model import TrConstant
@@ -91,6 +92,7 @@ __all__ = [
     "TePurchaseReceive",
     "TePurchaseTea",
     "TePurchaseTransfer",
+    "TeStoreInventory",
     "TeStoreTransfer",
     "TeStoreTransferFa2",
     "TrConstant",
