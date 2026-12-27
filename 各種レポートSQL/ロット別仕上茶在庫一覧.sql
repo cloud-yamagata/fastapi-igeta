@@ -9,7 +9,7 @@ a.lot_no
 ,a.count
 ,b.lot_name as process_name
 ,b.organic_class
-,b.unit_weight * b.unit_number + b.fraction_weight + b.fraction_number as transfer_quantity
+,b.unit_weight * b.unit_number + b.fraction_weight * b.fraction_number as transfer_quantity
 ,b.remarks
 from te_lot_use_item a
 inner join te_lot_base b
