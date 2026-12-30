@@ -37,6 +37,10 @@ from app.entities.te_package_categorys_new.model import TePackageCategorysNew
 from app.entities.te_purchase_receive.model import TePurchaseReceive
 from app.entities.te_purchase_tea.model import TePurchaseTea
 from app.entities.te_purchase_transfer.model import TePurchaseTransfer
+# 2026-12-29 追加（手書き）。DB辞書の TSV にまだ無いので生成されない。
+# scripts/gen_entities_from_tsv.py を流すとこの行は消えるが、
+# モデル自体はサービス層が直接 import しているので動きは変わらない。
+from app.entities.te_store_history.model import TeStoreHistory
 from app.entities.te_store_inventory.model import TeStoreInventory
 from app.entities.te_store_transfer.model import TeStoreTransfer
 from app.entities.te_store_transfer_fa2.model import TeStoreTransferFa2
@@ -92,6 +96,7 @@ __all__ = [
     "TePurchaseReceive",
     "TePurchaseTea",
     "TePurchaseTransfer",
+    "TeStoreHistory",
     "TeStoreInventory",
     "TeStoreTransfer",
     "TeStoreTransferFa2",
