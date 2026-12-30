@@ -20,9 +20,11 @@ from app.routers import finish_no  # 仕上番号
 from app.routers import factory2_lot_manufacture  # 第二工場ロット製造登録（変更・削除）
 from app.routers import factory2_product_result  # 第２工場製造実績（Android アプリ）
 from app.routers import package_lot_manufacture  # パッケージ製造報告書登録（登録・変更・削除）
+from app.routers import package_lot_product  # パッケージロット指示（Android アプリ）
 from app.routers import package_report_result  # パッケージ製造実績（Android アプリ）
 from app.routers import lot_bulk_tea_stock_list  # ロット別仕上茶在庫一覧（Android アプリ）
 from app.routers import bulk_tea_transfer  # 仕上茶受入／仕上茶返品（在庫移動。Android アプリ）
+from app.routers import unit_stock_transfer  # 梱包在庫移動実績（Android アプリ）
 from app.routers import firepan_no  # 火入番号
 from app.routers import te_blend_lot  # ブレンドロット情報
 # from app.routers import te_blend_lot_base  # ブレンドロット基本情報
@@ -168,9 +170,11 @@ app.include_router(te_factory2_result.router)  # 第2工場作業実績
 app.include_router(factory2_lot_manufacture.router)  # 第二工場ロット製造登録（変更・削除）
 app.include_router(factory2_product_result.router)  # 第２工場製造実績（Android アプリ）
 app.include_router(package_lot_manufacture.router)  # パッケージ製造報告書登録（登録・変更・削除）
+app.include_router(package_lot_product.router)  # パッケージロット指示（Android アプリ）
 app.include_router(package_report_result.router)  # パッケージ製造実績（Android アプリ）
 app.include_router(lot_bulk_tea_stock_list.router)  # ロット別仕上茶在庫一覧（Android アプリ）
 app.include_router(bulk_tea_transfer.router)  # 仕上茶受入／仕上茶返品（在庫移動。Android アプリ）
+app.include_router(unit_stock_transfer.router)  # 梱包在庫移動実績（Android アプリ）
 app.include_router(vi_factory2_stock.router)  # 第二工場ロット在庫（ビュー・在庫>0）
 app.include_router(vi_factory3_stoc.router)  # 第3工場仕上茶在庫（ビュー）
 app.include_router(te_factory3_result.router)  # 第3工場作業実績
