@@ -6,6 +6,7 @@ dist/
 wheels/
 *.egg-info
 logs/
+uvicorn.out
 
 # Cursor / ローカル作業用（実行環境に不要）
 .cursor/
