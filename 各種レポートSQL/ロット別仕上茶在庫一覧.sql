@@ -12,7 +12,7 @@ a.lot_no
 ,b.unit_weight * b.unit_number + b.fraction_weight * b.fraction_number as transfer_quantity
 ,b.remarks
 from te_lot_use_item a
-inner join te_lot_base b
+inner join te_lot_base_new b
   on a.lot_no = b.lot_no
 order by b.product_no 
 )

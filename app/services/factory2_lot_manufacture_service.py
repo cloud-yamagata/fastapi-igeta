@@ -2,8 +2,27 @@
 
 登録時:
   製造No … 工程別番号表（bulk_no 等）を PK 省略 INSERT → DB シーケンス
-  ロットNo … te_lot_base を lot_no 省略 INSERT → DB シーケンス
+  ロットNo … te_lot_base_new を lot_no 省略 INSERT → DB シーケンス
   te_lot_categorys_common … 同一 lot_no で INSERT
+
+### 2026-12-31 書き先を te_lot_base_new に変えた
+使用部品は ``te_lot_part``（表）をやめ、
+``te_lot_base_new.lot_part_info``（jsonb）に入れる（仕様 1-2 ⑩ / 1-4 ⑲）。
+``te_lot_base`` / ``te_lot_part`` は過去データの置き場として残すだけで、更新しない。
+
+React が読む ``GET /te_lot_base/`` と ``GET /te_lot_part/`` も
+``te_lot_base_new`` から同じ形で返す（``legacy_lot_service``）ので、
+React を直さなくても、ここで書いた内容が一覧に出る。
+
+### 梱包を選んだロット（アプリの製造指示）の扱い
+使用部品に ``units`` があるロットは、その梱包を予約している。
+React は梱包を知らないので、**使用部品を変える更新は 409 で断る**。
+使用部品が同じなら、ほかの項目だけを更新して ``units`` は残す。
+削除したときは、予約していた梱包を在庫に戻す。
+
+### 使用部品の JSON
+形は第2工場ロット製造指示（``factory2_lot_product_service``）と同じ。
+この画面は梱包を選ばないので ``units`` は入らない。
 """
 from __future__ import annotations
 
@@ -11,17 +30,17 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, text
 from sqlalchemy.orm import Session
 
 from app.entities.blend_no.model import BlendNo
 from app.entities.bulk_no.model import BulkNo
 from app.entities.finish_no.model import FinishNo
 from app.entities.firepan_no.model import FirepanNo
-from app.entities.te_lot_base.model import TeLotBase
+from app.entities.te_lot_base_new.model import TeLotBaseNew
 from app.entities.te_lot_categorys_common.model import TeLotCategorysCommon
-from app.entities.te_lot_part.model import TeLotPart
 from app.entities.te_lot_use_item.model import TeLotUseItem
+from app.services.lot_inventory_reservation import has_units, release_reserved_units
 from app.schemas.factory2_lot_manufacture import (
     Factory2LotBaseFieldsPayload,
     Factory2LotCategoryFieldsPayload,
@@ -57,15 +76,93 @@ def _resolve_use_no(session: Session, lot_no: int) -> int:
     use_row = session.get(TeLotUseItem, lot_no)
     if use_row is not None:
         return int(use_row.use_no)
-    base = session.get(TeLotBase, lot_no)
+    base = session.get(TeLotBaseNew, lot_no)
     if base is not None:
         return int(base.product_no)
     return lot_no
 
 
 def _child_lot_nos_from_parts(session: Session, parent_lot_no: int) -> set[int]:
-    rows = session.scalars(select(TeLotPart).where(TeLotPart.lot_no == parent_lot_no)).all()
-    return {int(p.part_no) for p in rows}
+    """使用部品の子ロットNO を ``lot_part_info``（jsonb）から読む。
+
+    以前は ``te_lot_part`` を引いていた。表をやめたので JSON から取る。
+    """
+    base = session.get(TeLotBaseNew, parent_lot_no)
+    return _child_lot_nos_from_info(base.lot_part_info if base is not None else None)
+
+
+def _child_lot_nos_from_info(info: object | None) -> set[int]:
+    """``lot_part_info`` の配列から子ロットNO を拾う。純粋な関数。
+
+    形がおかしい要素（辞書でない・番号が数値でない）は**黙って飛ばす**。
+    古いデータが混ざっていても、変更・削除ができなくなっては困るため。
+    """
+    if not isinstance(info, list):
+        return set()
+    found: set[int] = set()
+    for entry in info:
+        if not isinstance(entry, dict):
+            continue
+        value = entry.get("part_lot_no")
+        try:
+            found.add(int(value))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            continue
+    return found
+
+
+def _lot_part_info_from_rows(rows: list) -> list[dict] | None:
+    """送られてきた使用部品の行を ``lot_part_info`` の形にする。
+
+    この画面は梱包を選ばないので ``units`` は入らない
+    （投入量を手で打つため。第2工場ロット製造指示との違い）。
+    値が無いキーは入れない。
+    """
+    info: list[dict] = []
+    for row in rows:
+        entry: dict = {"part_lot_no": int(row.part_no)}
+        if row.part_name:
+            entry["lot_name"] = row.part_name
+        if row.make_year:
+            entry["make_year"] = row.make_year
+        if row.count:
+            entry["count"] = row.count
+        if row.use_quantity is not None:
+            entry["use_quantity"] = float(row.use_quantity)
+        if row.remarks:
+            entry["remarks"] = row.remarks
+        info.append(entry)
+    return info or None
+
+
+def _part_quantities(pairs: list[tuple[object, object]]) -> dict[int, float]:
+    totals: dict[int, float] = {}
+    for part_no, quantity in pairs:
+        key = int(part_no)  # type: ignore[call-overload]
+        totals[key] = totals.get(key, 0.0) + float(quantity or 0)  # type: ignore[arg-type]
+    return totals
+
+
+def _reject_if_parts_changed(info: list[dict], rows: list) -> None:
+    """梱包を選んだロットの使用部品が変わっていたら 409。
+
+    React は使用量を小数 1 桁に丸めて送ってくるので、0.05Kg までの差は
+    同じとみなす（梱包重量は小数 2 桁まである）。
+    """
+    before = _part_quantities([(e["part_lot_no"], e.get("use_quantity")) for e in info])
+    after = _part_quantities([(r.part_no, r.use_quantity) for r in rows])
+    same = before.keys() == after.keys() and all(
+        abs(before[k] - after[k]) < 0.051 for k in before
+    )
+    if not same:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "このロットはアプリで梱包を選んで登録されているため、"
+                "使用部品はこの画面から変更できません。"
+                "変えるときは、ロットを削除してアプリから登録し直してください"
+            ),
+        )
 
 
 def _delete_use_items_for_lot_nos(session: Session, lot_nos: set[int]) -> None:
@@ -184,7 +281,7 @@ def _product_quantity(bf: Factory2LotBaseFieldsPayload) -> Decimal:
 
 
 def _lot_status_from_quantity(quantity: Decimal) -> str:
-    """数量 > 0 なら完了(2)、否则仕掛(1)。WPF Regist/Update 相当。"""
+    """数量 > 0 なら完了(2)、0 なら仕掛(1)。WPF Regist/Update 相当。"""
     return LOT_STATUS_COMPLETE if quantity > 0 else LOT_STATUS_ACTIVE
 
 
@@ -218,7 +315,7 @@ def create_factory2_lot(session: Session, payload: Factory2LotCreateRequest) -> 
     try:
         product_no = _insert_product_no(session, process_type)
 
-        base = TeLotBase(
+        base = TeLotBaseNew(
             process_type=process_type,
             product_no=product_no,
             lot_status=lot_status,
@@ -231,6 +328,7 @@ def create_factory2_lot(session: Session, payload: Factory2LotCreateRequest) -> 
             fraction_number=int(bf.fraction_number) if bf.fraction_number is not None else None,
             remarks=bf.remarks,
             update_time=now,
+            lot_part_info=_lot_part_info_from_rows(list(payload.part_rows)),
         )
         session.add(base)
         session.flush()
@@ -250,25 +348,16 @@ def create_factory2_lot(session: Session, payload: Factory2LotCreateRequest) -> 
             )
         )
 
+        # 使用部品は lot_part_info に入れたので、別の表には書かない。
+        # 子ロットの素性（名前・年度・回数）は従来どおり te_lot_use_item にも残す。
+        # React の既存画面がこちらを読んでいるため
         for row in payload.part_rows:
-            child_lot_no = int(row.lot_no)
-            part_no = int(row.part_no)
             _upsert_child_use_item(
                 session,
-                child_lot_no,
+                int(row.lot_no),
                 part_name=row.part_name,
                 make_year=row.make_year,
                 count=row.count,
-            )
-            qty = row.use_quantity
-            session.add(
-                TeLotPart(
-                    lot_no=lot_no,
-                    part_no=part_no,
-                    use_quantity=Decimal(str(qty)) if qty is not None else None,
-                    remarks=row.remarks,
-                    update_time=now,
-                )
             )
 
         _insert_category(session, lot_no, payload.category_fields, now=now)
@@ -288,7 +377,7 @@ def create_factory2_lot(session: Session, payload: Factory2LotCreateRequest) -> 
 
 def update_factory2_lot(session: Session, payload: Factory2LotUpdateRequest) -> int:
     lot_no = payload.parent_lot_no
-    base = session.get(TeLotBase, lot_no)
+    base = session.get(TeLotBaseNew, lot_no)
     if base is None:
         raise HTTPException(status_code=404, detail="Lot not found")
 
@@ -319,10 +408,26 @@ def update_factory2_lot(session: Session, payload: Factory2LotUpdateRequest) -> 
             session.add(category)
         _apply_category_fields(category, cf, now=now)
 
+        if has_units(base.lot_part_info):
+            # 梱包を選んだロット。使用部品も、子ロットの te_lot_use_item も触らない
+            _reject_if_parts_changed(base.lot_part_info, list(payload.part_rows))
+            use_item = session.get(TeLotUseItem, lot_no)
+            if use_item is None:
+                use_item = TeLotUseItem(lot_no=lot_no, use_no=int(base.product_no))
+                session.add(use_item)
+            if bf.use_no is not None:
+                use_item.use_no = int(bf.use_no)
+            use_item.use_name = bf.use_name or None
+            use_item.make_year = bf.make_year or None
+            use_item.count = bf.count or None
+            session.commit()
+            return lot_no
+
+        # 入れ替える前の子ロットを控えてから、使用部品を丸ごと差し替える
         child_lot_nos = _child_lot_nos_from_parts(session, lot_no)
         use_delete_lot_nos = {lot_no, *child_lot_nos}
 
-        session.execute(delete(TeLotPart).where(TeLotPart.lot_no == lot_no))
+        base.lot_part_info = _lot_part_info_from_rows(list(payload.part_rows))
         _delete_use_items_for_lot_nos(session, use_delete_lot_nos)
 
         parent_use_no = int(bf.use_no) if bf.use_no is not None else _resolve_use_no(session, lot_no)
@@ -338,7 +443,6 @@ def update_factory2_lot(session: Session, payload: Factory2LotUpdateRequest) -> 
 
         for row in payload.part_rows:
             child_lot_no = int(row.lot_no)
-            part_no = int(row.part_no)
             session.add(
                 TeLotUseItem(
                     lot_no=child_lot_no,
@@ -346,16 +450,6 @@ def update_factory2_lot(session: Session, payload: Factory2LotUpdateRequest) -> 
                     use_name=row.part_name,
                     make_year=row.make_year,
                     count=row.count,
-                )
-            )
-            qty = row.use_quantity
-            session.add(
-                TeLotPart(
-                    lot_no=lot_no,
-                    part_no=part_no,
-                    use_quantity=Decimal(str(qty)) if qty is not None else None,
-                    remarks=row.remarks,
-                    update_time=now,
                 )
             )
 
@@ -371,15 +465,20 @@ def update_factory2_lot(session: Session, payload: Factory2LotUpdateRequest) -> 
 
 def delete_factory2_lot(session: Session, payload: Factory2LotDeleteRequest) -> int:
     lot_no = payload.lot_no
-    base = session.get(TeLotBase, lot_no)
+    base = session.get(TeLotBaseNew, lot_no)
     if base is None:
         raise HTTPException(status_code=404, detail="Lot not found")
 
     try:
-        child_lot_nos = _child_lot_nos_from_parts(session, lot_no)
-        use_delete_lot_nos = {lot_no, *child_lot_nos}
+        if has_units(base.lot_part_info):
+            # 梱包を選んだロット。予約を在庫に戻す。子ロットの te_lot_use_item は
+            # この指示が作ったものではないので消さない
+            release_reserved_units(session, lot_no)
+            use_delete_lot_nos = {lot_no}
+        else:
+            use_delete_lot_nos = {lot_no, *_child_lot_nos_from_parts(session, lot_no)}
 
-        session.execute(delete(TeLotPart).where(TeLotPart.lot_no == lot_no))
+        # 使用部品は lot_part_info にあるので、ロットの行と一緒に消える
         _delete_use_items_for_lot_nos(session, use_delete_lot_nos)
         _delete_category_for_lot(session, lot_no)
         session.delete(base)

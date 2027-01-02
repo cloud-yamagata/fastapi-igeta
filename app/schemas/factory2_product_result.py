@@ -1,7 +1,7 @@
 """第２工場製造実績の応答スキーマ。
 
 元の仕様は ``D:\\kotlin\\第2工場製造実績.txt``。
-``te_lot_use_item``（仕上げ茶ロット対象表）と ``te_lot_base``（ロット基本情報）を
+``te_lot_use_item``（仕上げ茶ロット対象表）と ``te_lot_base_new``（ロット基本情報）を
 ロットNO で内部結合した 1 行が 1 件。
 """
 from __future__ import annotations

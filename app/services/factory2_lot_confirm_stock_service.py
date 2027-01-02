@@ -3,9 +3,22 @@
 同一トランザクションで:
   1. te_store_transfer_fa2 入庫（ロット本体）
   2. te_store_transfer_fa2 出庫（使用部品）
-  3. te_lot_base.lot_status = '3'
+  3. te_lot_base_new.lot_status = '3'
   4. process_type='05' のとき第3工場連携:
        te_lot / te_blend_lot_base / te_store_transfer
+  5. te_lot_inventory にこのロットの梱包を作る（状態 0:在庫あり）
+  6. te_lot_inventory のこのロットが予約した梱包を 2(使用予約) → 1(使用済)
+     予約した梱包は lot_part_info[].units の 工程分類・製造NO・梱包連番 で探す
+
+### 読み書きする表を te_lot_base_new に変えてある
+使用部品は ``te_lot_part``（表）ではなく
+``te_lot_base_new.lot_part_info``（jsonb）から読む（仕様 1-2 ⑩ / 1-4 ⑲）。
+
+### 5. と 6. がここにある理由
+``te_lot_inventory`` に**行を作るのは在庫確定のとき**と決まっている（仕様 1-3 ⑪）。
+確定したロットだけが次の工程の在庫になる。
+同じ操作で、このロットが使った梱包を使用済に変える（仕様 1-3 ⑫）。
+予約(2)の間は取消で 0 に戻せるが、ここを通ったあとは戻せない。
 """
 from __future__ import annotations
 
@@ -13,7 +26,8 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.entities.te_lot_base.model import TeLotBase
+from app.entities.te_lot_base_new.model import TeLotBaseNew
+from app.services.lot_inventory_reservation import use_reserved_units
 
 LOT_STATUS_COMPLETE = "2"
 LOT_STATUS_CONFIRMED = "3"
@@ -63,7 +77,7 @@ end as reason
 ,'Kg'
 ,a.remarks
 ,current_timestamp as update_time
-from te_lot_base a
+from te_lot_base_new a
 where a.lot_no = :lot_no
 """
 
@@ -90,7 +104,7 @@ insert into te_store_transfer_fa2
 )
 select
  a.work_date as transfer_date
-,b.part_no as lot_no
+,cast(e ->> 'part_lot_no' as integer) as lot_no
 ,c.process_type
 ,c.product_no
 ,c.lot_name
@@ -109,18 +123,60 @@ end as reason
 ,0 as unit_number
 ,0 as fraction_weight
 ,0 as fraction_number
-,b.use_quantity as transfer_quantity
+,cast(e ->> 'use_quantity' as numeric) as transfer_quantity
 ,'Kg' as unit_type
-,b.remarks
+,e ->> 'remarks' as remarks
 ,current_timestamp as update_time
-from te_lot_base a
-inner join te_lot_part b on a.lot_no = b.lot_no
-inner join vi_lot_material c on b.part_no = c.lot_no
+from te_lot_base_new a
+cross join jsonb_array_elements(a.lot_part_info) as e
+inner join vi_lot_material c
+  on c.lot_no = cast(e ->> 'part_lot_no' as integer)
 where a.lot_no = :lot_no
+  and a.lot_part_info is not null
+"""
+
+#: このロットの梱包を ``te_lot_inventory`` に作る（状態 0:在庫あり）。
+#:
+#: 梱包連番は 1 〜 梱包数 が梱包、その後ろが端数（仕様 5.）。
+#: 端数かどうかを表す列は持たない。重量が違うので見分けられる。
+_INSERT_LOT_INVENTORY = """
+insert into te_lot_inventory
+(
+ process_type
+,product_no
+,unit_seq
+,unit_weight
+,work_date
+,use_no
+,use_name
+,lot_name
+,status
+)
+select
+ a.process_type
+,a.product_no
+,cast(g.unit_seq as smallint)
+,g.unit_weight
+,a.work_date
+,coalesce(u.use_no, a.product_no) as use_no
+,u.use_name
+,a.lot_name
+,'0' as status
+from te_lot_base_new a
+left join te_lot_use_item u on u.lot_no = a.lot_no
+cross join lateral (
+  select i as unit_seq, a.unit_weight
+  from generate_series(1, a.unit_number) as i
+  union all
+  select a.unit_number + i, a.fraction_weight
+  from generate_series(1, a.fraction_number) as i
+) as g
+where a.lot_no = :lot_no
+  and g.unit_weight > 0
 """
 
 _UPDATE_LOT_STATUS = """
-update te_lot_base
+update te_lot_base_new
 set lot_status = :lot_status
 where lot_no = :lot_no
 """
@@ -142,7 +198,7 @@ select
 ,'通常品生産' as process_name
 ,to_char(a.lot_no,'FM00000')
 ,b.use_name as lot_description
-from te_lot_base a
+from te_lot_base_new a
 inner join te_lot_use_item b on a.lot_no = b.lot_no
 where a.lot_no = :lot_no
 """
@@ -163,7 +219,7 @@ select
 ,coalesce(fraction_weight, 0)
 ,0 as fraction_number
 ,remarks
-from te_lot_base a
+from te_lot_base_new a
 inner join te_lot_use_item b on a.lot_no = b.lot_no
 where a.lot_no = :lot_no
 """
@@ -219,7 +275,7 @@ where a.lot_no = :lot_no
 
 def confirm_factory2_lot_stock(session: Session, lot_no: int) -> tuple[int, str]:
     """在庫確定。戻り値: (lot_no, process_type)。"""
-    base = session.get(TeLotBase, lot_no)
+    base = session.get(TeLotBaseNew, lot_no)
     if base is None:
         raise HTTPException(status_code=404, detail="Lot not found")
 
@@ -239,6 +295,11 @@ def confirm_factory2_lot_stock(session: Session, lot_no: int) -> tuple[int, str]
         session.execute(text(_INSERT_FA2_IN), params)
         session.execute(text(_INSERT_FA2_PARTS_OUT), params)
         session.execute(text(_UPDATE_LOT_STATUS), params)
+
+        # 5. このロットの梱包が次の工程の在庫になる
+        session.execute(text(_INSERT_LOT_INVENTORY), params)
+        # 6. このロットが予約していた梱包を使用済にする
+        use_reserved_units(session, lot_no)
 
         if process_type == "05":
             session.execute(text(_INSERT_TE_LOT_FA3), params)

@@ -115,5 +115,5 @@ class UnitStockTransferResponse(BaseModel):
     limit: int = Field(description="このとき使った上限")
     truncated: bool = Field(description="上限で切られたか。true なら表示が一部である")
     rows: list[UnitStockTransferRow] = Field(
-        description="移動日の新しい順、同じ日なら履歴NO の新しい順。最大 limit 件",
+        description="移動日 → 製造NO → 梱包連番 → 履歴NO の昇順。最大 limit 件",
     )

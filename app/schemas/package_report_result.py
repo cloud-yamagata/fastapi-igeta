@@ -3,7 +3,7 @@
 元になったのは ``D:\\kotlin\\te_package_base_new.sql``（パッケージ基本情報）。
 **1 行＝パッケージ品 1 本**で、結合するテーブルは無い。
 
-``te_lot_use_item`` と ``te_lot_base`` を結合している
+``te_lot_use_item`` と ``te_lot_base_new`` を結合している
 :mod:`app.schemas.factory2_product_result`（第２工場製造実績）とは、
 そこだけが大きく違う。
 """

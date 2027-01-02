@@ -18,6 +18,8 @@ from app.routers import blend_no  # 仕上茶番号
 from app.routers import bulk_no  # 荒茶番号
 from app.routers import finish_no  # 仕上番号
 from app.routers import factory2_lot_manufacture  # 第二工場ロット製造登録（変更・削除）
+from app.routers import factory2_lot_product  # 第2工場ロット製造指示（Android アプリ）
+from app.routers import lot_inventory  # ロット在庫一覧（Android アプリ）
 from app.routers import factory2_product_result  # 第２工場製造実績（Android アプリ）
 from app.routers import package_lot_manufacture  # パッケージ製造報告書登録（登録・変更・削除）
 from app.routers import package_lot_product  # パッケージロット指示（Android アプリ）
@@ -168,6 +170,8 @@ app.include_router(te_factory1_result.router)  # 第1工場生産実績
 app.include_router(te_factory1_transfer.router)  # 第1工場移動実績
 app.include_router(te_factory2_result.router)  # 第2工場作業実績
 app.include_router(factory2_lot_manufacture.router)  # 第二工場ロット製造登録（変更・削除）
+app.include_router(factory2_lot_product.router)  # 第2工場ロット製造指示（Android アプリ）
+app.include_router(lot_inventory.router)  # ロット在庫一覧（Android アプリ）
 app.include_router(factory2_product_result.router)  # 第２工場製造実績（Android アプリ）
 app.include_router(package_lot_manufacture.router)  # パッケージ製造報告書登録（登録・変更・削除）
 app.include_router(package_lot_product.router)  # パッケージロット指示（Android アプリ）

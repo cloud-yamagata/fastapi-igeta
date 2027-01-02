@@ -4,7 +4,7 @@ Android アプリ（TeaBlendMobile）の「第２工場製造実績」画面が�
 仕様は ``D:\\kotlin\\第2工場製造実績.txt``。
 
 **このファイルはテーブル名ではないので、``scripts/gen_entities_from_tsv.py`` に
-上書きされない。** ``te_lot_base`` / ``te_lot_use_item`` のルーターと
+上書きされない。** ``te_lot_base_new`` / ``te_lot_use_item`` のルーターと
 リポジトリは自動生成されるため、そちらには手を入れていない。
 """
 from __future__ import annotations

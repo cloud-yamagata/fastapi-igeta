@@ -42,7 +42,7 @@ end) as result_name
  else -(a.transfer_quantity)
 end transfer_quantity
 from te_store_transfer_fa2 a
-inner join te_lot_base b on a.lot_no = b.lot_no
+inner join te_lot_base_new b on a.lot_no = b.lot_no
 inner join te_lot_use_item c on b.lot_no = c.lot_no
 where ((a.transfer_type = '1' )
    or (a.transfer_type = '2' and a.result_type = '2')

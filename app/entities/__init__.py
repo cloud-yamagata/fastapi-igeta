@@ -17,7 +17,9 @@ from app.entities.te_factory3_stock.model import TeFactory3Stock
 from app.entities.te_grade.model import TeGrade
 from app.entities.te_lot.model import TeLot
 from app.entities.te_lot_base.model import TeLotBase
+from app.entities.te_lot_base_new.model import TeLotBaseNew
 from app.entities.te_lot_bom.model import TeLotBom
+from app.entities.te_lot_inventory.model import TeLotInventory
 from app.entities.te_lot_categorys_blend.model import TeLotCategorysBlend
 from app.entities.te_lot_categorys_common.model import TeLotCategorysCommon
 from app.entities.te_lot_categorys_finish.model import TeLotCategorysFinish
@@ -76,7 +78,9 @@ __all__ = [
     "TeGrade",
     "TeLot",
     "TeLotBase",
+    "TeLotBaseNew",
     "TeLotBom",
+    "TeLotInventory",
     "TeLotCategorysBlend",
     "TeLotCategorysCommon",
     "TeLotCategorysFinish",

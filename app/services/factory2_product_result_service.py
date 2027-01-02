@@ -7,6 +7,9 @@
 2. 製造重量 ``b.unit_weight * b.unit_number + b.fraction_weight * b.fraction_number``
    … ``fraction_weight`` / ``fraction_number`` は **NULL 可**。端数のないロットでは
    式全体が NULL になってしまうので ``coalesce`` で 0 を補っている。
+
+ロット基本情報は ``te_lot_base_new`` を読む。旧 ``te_lot_base`` は更新されないので、
+そちらを読むと新しく登録したロットが出ない。
 """
 from __future__ import annotations
 
@@ -16,7 +19,7 @@ from decimal import Decimal
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
-from app.entities.te_lot_base.model import TeLotBase
+from app.entities.te_lot_base_new.model import TeLotBaseNew
 from app.entities.te_lot_use_item.model import TeLotUseItem
 from app.schemas.factory2_product_result import (
     Factory2ProductResultResponse,
@@ -35,8 +38,8 @@ MAX_LIMIT = 5000
 
 # 製造重量の式。端数が NULL のロットでも 0 として足す。
 _PRODUCT_WEIGHT = (
-    TeLotBase.unit_weight * TeLotBase.unit_number
-    + func.coalesce(TeLotBase.fraction_weight, 0) * func.coalesce(TeLotBase.fraction_number, 0)
+    TeLotBaseNew.unit_weight * TeLotBaseNew.unit_number
+    + func.coalesce(TeLotBaseNew.fraction_weight, 0) * func.coalesce(TeLotBaseNew.fraction_number, 0)
 )
 
 
@@ -46,8 +49,8 @@ def _base_query() -> Select:
     ``te_lot_use_item`` の主キーは ``lot_no`` だけなので、この結合は 1 対 1。
     ロットが二重に出ることはない。
     """
-    return select(TeLotUseItem, TeLotBase).join(
-        TeLotBase, TeLotUseItem.lot_no == TeLotBase.lot_no
+    return select(TeLotUseItem, TeLotBaseNew).join(
+        TeLotBaseNew, TeLotUseItem.lot_no == TeLotBaseNew.lot_no
     )
 
 
@@ -66,15 +69,15 @@ def _apply_filters(
     """
     stmt = stmt.where(TeLotUseItem.make_year == make_year)
     if process_type is not None:
-        stmt = stmt.where(TeLotBase.process_type == process_type)
+        stmt = stmt.where(TeLotBaseNew.process_type == process_type)
     if organic_class is not None:
-        stmt = stmt.where(TeLotBase.organic_class == organic_class)
+        stmt = stmt.where(TeLotBaseNew.organic_class == organic_class)
     if work_date is not None:
-        stmt = stmt.where(TeLotBase.work_date == work_date)
+        stmt = stmt.where(TeLotBaseNew.work_date == work_date)
     return stmt
 
 
-def _to_row(use_item: TeLotUseItem, lot_base: TeLotBase, weight: Decimal | None) -> Factory2ProductResultRow:
+def _to_row(use_item: TeLotUseItem, lot_base: TeLotBaseNew, weight: Decimal | None) -> Factory2ProductResultRow:
     return Factory2ProductResultRow(
         lot_no=use_item.lot_no,
         work_date=lot_base.work_date,
@@ -120,7 +123,7 @@ def search_factory2_product_result(
     total = session.scalar(
         _apply_filters(
             select(func.count()).select_from(TeLotUseItem).join(
-                TeLotBase, TeLotUseItem.lot_no == TeLotBase.lot_no
+                TeLotBaseNew, TeLotUseItem.lot_no == TeLotBaseNew.lot_no
             ),
             **filters,
         )
@@ -128,7 +131,7 @@ def search_factory2_product_result(
 
     stmt = (
         _apply_filters(_base_query().add_columns(_PRODUCT_WEIGHT.label("product_weight")), **filters)
-        .order_by(TeLotBase.product_no, TeLotUseItem.lot_no)
+        .order_by(TeLotBaseNew.product_no, TeLotUseItem.lot_no)
         .limit(limit)
     )
 

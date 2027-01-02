@@ -401,6 +401,10 @@ def run_codegen(tsv: Path | None = None) -> tuple[int, OrderedDict[str, dict]]:
         "tr_constant",
         "te_monthly_plan",
         "te_store_inventory",
+        # React 向けに te_lot_base_new の内容を返す手書きルーター。上書きすると
+        # 新しく登録したロットが React の一覧に出なくなる
+        "te_lot_base",
+        "te_lot_part",
     }
     n = write_generated(tables, skip=handcrafted)
     write_entities_init(tables)

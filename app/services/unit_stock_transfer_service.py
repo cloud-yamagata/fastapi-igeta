@@ -96,17 +96,19 @@ def search_unit_stock_transfer(
 ) -> UnitStockTransferResponse:
     """梱包在庫移動実績を取得する。
 
-    並びは **移動日の新しい順 → 履歴NO の新しい順**。
+    並びは **移動日 → 製造NO → 梱包連番**（すべて昇順）。2026-12-30 の指示による。
 
-    ### なぜ新しい順か
-    実績は「直近に何が動いたか」を見るためのもので、
-    件数が上限を超えたときに**残ってほしいのは新しいほう**だから。
-    古い順にすると、切られたときに肝心の直近が消える。
-
-    同じ移動日が並ぶのは普通（1 日に何本も動く）なので、
-    2 番目の鍵に履歴NO を置いて並びを決め切っている。
+    ### 4 番目の鍵に履歴NO を置いている
+    指示は 3 つだが、**同じ梱包が同じ日に 2 回動くことがある**
+    （受入とロット投入が同じ日、など）。3 つだけでは並びが決まらず、
+    問い合わせのたびに順番が入れ替わり得る。
     ``history_no`` は DB が ``serial`` で採番する通し番号なので、
-    **同じ日の中では登録した順**になる。
+    そこまで同じなら**登録した順**になる。
+
+    ### 上限で切られると古いほうが残る
+    昇順なので、件数が上限（[DEFAULT_LIMIT]）を超えたときに
+    消えるのは**新しいほう**。切られたことは ``truncated`` で呼び元に伝わるので、
+    その場合は製造NO などで絞ってもらう。
 
     ### 件数は上限とは別に数える
     「ちょうど上限と同じ件数だった」のか「上限で切られた」のかを
@@ -142,7 +144,14 @@ def search_unit_stock_transfer(
             product_no=product_no,
             item_no=item_no,
         )
-        .order_by(TeStoreHistory.transfer_date.desc(), TeStoreHistory.history_no.desc())
+        .order_by(
+            TeStoreHistory.transfer_date,
+            TeStoreHistory.product_no,
+            TeStoreHistory.unit_seq,
+            # 4 番目の鍵。指定は 3 つまでだが、同じ梱包が同じ日に 2 回動くことがある
+            # （受入とロット投入が同日など）。そこまで同じなら登録した順にする
+            TeStoreHistory.history_no,
+        )
         .limit(limit)
     )
 
